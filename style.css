@@ -3604,3 +3604,45 @@
     .app { max-width: 640px; }
     .topic-grid { grid-template-columns: repeat(3, 1fr); }
   }
+
+  /* ---------- Tai thính (nghe rồi chọn hình) ---------- */
+  .ear-banner {
+    display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; margin: 0 0 14px; padding: 10px 14px;
+    border: 2px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink);
+    box-shadow: var(--shadow); font: inherit; text-align: left; cursor: pointer;
+  }
+  .ear-banner-ico { font-size: 30px; line-height: 1; }
+  .ear-banner-text { flex: 1; display: flex; flex-direction: column; }
+  .ear-banner-text strong { font-family: 'Baloo 2', 'Quicksand', system-ui, sans-serif; font-size: 19px; }
+  .ear-banner-text small { font-size: 14px; color: var(--ink-soft); font-weight: 600; }
+  .ear-banner-go { color: var(--primary); font-size: 18px; }
+  .ear-wrap { text-align: center; padding-bottom: 90px; }
+  .ear-prompt { font-size: 21px; margin: 8px 0 12px; }
+  .ear-replay { display: flex; width: max-content; min-height: 48px; margin: 0 auto 18px; }
+  .ear-options { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .ear-opt {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 170px;
+    border: 3px solid var(--line); border-radius: 22px; background: var(--surface); color: var(--ink);
+    box-shadow: var(--shadow); font: inherit; cursor: pointer;
+  }
+  .ear-opt-emoji { font-size: 76px; line-height: 1; }
+  .ear-opt-word { font-family: 'Baloo 2', 'Quicksand', system-ui, sans-serif; font-weight: 800; font-size: 22px; visibility: hidden; }
+  .ear-opt.is-shown .ear-opt-word { visibility: visible; }
+  .ear-opt.is-target { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 14%, var(--surface)); }
+  .ear-opt.is-picked:not(.is-target) { opacity: 0.75; border-style: dashed; }
+  .ear-opt.is-saying { transform: scale(1.04); }
+
+/* ===== Việc nhỏ ngoài đời + Tắt máy (màn Xong) ===== */
+.done-task { width: 100%; max-width: 420px; margin: 4px auto 14px; padding: 14px 16px; background: var(--surface); border: 2px solid var(--border, #e5e7eb); border-radius: 20px; text-align: left; }
+.done-task-head { font-weight: 800; font-size: 1rem; margin-bottom: 8px; }
+.done-task-body { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.done-task-emoji { font-size: 2.2rem; line-height: 1; flex: none; }
+.done-task-body p { margin: 0; font-size: 1.05rem; line-height: 1.4; }
+.done-task-actions { display: flex; flex-direction: column; gap: 8px; }
+.done-task-actions .cta-btn, .done-task-actions .ghost-btn { width: 100%; min-height: 48px; }
+.done-task-ok { margin: 8px 0 0; font-weight: 800; text-align: center; }
+.done-bye { text-align: center; padding: 24px 8px; }
+.done-bye-emoji { font-size: 4rem; line-height: 1; }
+.done-bye h2 { margin: 10px 0 6px; }
+.done-bye p { margin: 0 0 16px; }
+#screen-done.is-resting .done-wrap > *:not(.done-bye) { display: none; }

@@ -1,4 +1,11 @@
 const EMOJI_ICONS = {
+  "🐭": "https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main/assets/Mouse%20face/3D/mouse_face_3d.png",
+  "🦷": "https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main/assets/Tooth/3D/tooth_3d.png",
+  "🍵": "https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main/assets/Teacup%20without%20handle/3D/teacup_without_handle_3d.png",
+  "🥩": "https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main/assets/Cut%20of%20meat/3D/cut_of_meat_3d.png",
+  "🃏": "https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main/assets/Joker/3D/joker_3d.png",
+  "🐷": "https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main/assets/Pig%20face/3D/pig_face_3d.png",
+  "👜": "https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main/assets/Handbag/3D/handbag_3d.png",
   "🗺️": "https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main/assets/World%20map/3D/world_map_3d.png",
   "🦇": "https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main/assets/Bat/3D/bat_3d.png",
   "🐀": "https://cdn.jsdelivr.net/gh/microsoft/fluentui-emoji@main/assets/Rat/3D/rat_3d.png",

@@ -798,6 +798,7 @@
     sight: document.getElementById('screen-sight'),
     memory: document.getElementById('screen-memory'),
     simon: document.getElementById('screen-simon'),
+    ear: document.getElementById('screen-ear'),
     write: document.getElementById('screen-write'),
     achievements: document.getElementById('screen-achievements'),
     settings: document.getElementById('screen-settings'),
@@ -884,7 +885,9 @@
     if (stars) items.push(['⭐', '+' + stars, 'sao', 'gold']);
     if (n) items.push(['🎯', Math.round(lessonStats.ok / n * 100) + '%', 'đúng', 'teal']);
     if (secs >= 5) items.push(['⏱️', secs < 60 ? secs + ' giây' : Math.round(secs / 60) + ' phút', 'thời gian', 'blue']);
-    if (progress.streak.count) items.push(['🔥', progress.streak.count + ' ngày', streakBumped ? 'chuỗi +1!' : 'liên tiếp', 'accent' + (streakBumped ? ' is-bumped' : '')]);
+    // Không nhấn mạnh "chuỗi": chỉ cho bé thấy tổng số ngày đã học (nghỉ 1 ngày không làm số này giảm).
+    const daysLearned = Object.keys(progress.studyDays || {}).length;
+    if (daysLearned) items.push(['🌱', daysLearned + ' ngày', 'bé đã học', 'accent' + (streakBumped ? ' is-bumped' : '')]);
     streakBumped = false;
     box.innerHTML = items.map(x => '<div class="done-stat done-stat--' + x[3] + '"><span class="done-stat-icon">' + x[0] + '</span>'
       + '<strong>' + x[1] + '</strong><small>' + x[2] + '</small></div>').join('');
@@ -1386,7 +1389,7 @@
     Object.keys(days).sort().slice(0, -120).forEach(k => delete days[k]);
     saveProgress(progress);
     noteGuestLessonDone();
-    if (usedFreeze) showToast('🛡️ ' + (IS_ZH ? 'Bạn' : 'Bé') + ' lỡ mất 1 ngày nhưng đã dùng khiên để giữ chuỗi ' + progress.streak.count + ' ngày!', '🛡️');
+    if (usedFreeze) showToast('🛡️ ' + (IS_ZH ? 'Bạn' : 'Bé') + ' nghỉ 1 ngày, khiên đã giúp giữ chuỗi ' + progress.streak.count + ' ngày!', '🛡️');
     bumpDailyMission('sessions');
     sendHeartbeat();
     if (!IS_ZH && lessonsToday() === progress.dailyGoal) setTimeout(() => showToast('Bé đã đạt mục tiêu hôm nay (' + progress.dailyGoal + ' bài)!', '🎯'), 2200);
@@ -1502,15 +1505,10 @@
 
     const reminderBanner = document.getElementById('reminderBanner');
     reminderBanner.hidden = !(progress.streak.lastDate && !studiedToday);
-    // Hôm qua có học (đang có chuỗi ngày) mà hôm nay chưa → nhắc giữ chuỗi thay cho câu nhắc chung.
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const streakAtRisk = !studiedToday && progress.streak.count >= 1 && progress.streak.lastDate === toDateStr(yesterday);
-    document.getElementById('reminderEmoji').textContent = streakAtRisk ? '🔥' : '📚';
+    document.getElementById('reminderEmoji').textContent = '📚';
     // Câu ngắn 1 dòng (bé 4–5 tuổi chưa đọc được câu dài; ba mẹ đọc nhanh cho bé).
-    document.getElementById('reminderText').textContent = streakAtRisk
-      ? 'Học 1 bài để giữ chuỗi ' + progress.streak.count + ' ngày nhé!'
-      : 'Hôm nay mình học 1 bài nhé!';
+    // Không dọa "mất chuỗi" (bé 4–6 tuổi dễ lo): mọi trường hợp dùng một câu nhẹ nhàng.
+    document.getElementById('reminderText').textContent = 'Hôm nay mình học 1 bài nhé!';
 
     const streakBanner = document.getElementById('streakBanner');
     if (studiedToday && progress.streak.count > 1) {
@@ -1545,7 +1543,7 @@
       const cls = 'cal-day' + (v === 1 ? ' is-study' : v === 'f' ? ' is-freeze' : '') + (key === todayKey ? ' is-today' : '') + (key > todayKey ? ' is-future' : '');
       cells += '<span class="' + cls + '" title="' + d.getDate() + '/' + (d.getMonth() + 1) + '">' + (v === 'f' ? '🛡️' : d.getDate()) + '</span>';
     }
-    box.innerHTML = '<div class="cal-head"><strong>📅 Lịch học</strong><span>🔥 ' + progress.streak.count + ' ngày liên tiếp · kỷ lục ' + (progress.streak.best || 0) + '</span></div>'
+    box.innerHTML = '<div class="cal-head"><strong>📅 Lịch học</strong><span>🌱 Bé đã học ' + Object.keys(days).length + ' ngày</span></div>'
       + '<div class="cal-grid">' + ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(w => '<span class="cal-wd">' + w + '</span>').join('') + cells + '</div>'
       + '<div class="cal-legend"><span><i class="is-study"></i>Có học (' + studied + ' ngày)</span><span><i class="is-freeze"></i>Khiên giữ chuỗi</span></div>';
   }
@@ -5694,6 +5692,89 @@
     });
   }
 
+  // ---------- TAI THÍNH (nghe 1 từ, chọn 1 trong 2 hình — data/ear_pairs.js) ----------
+  // Không đọc chữ, không micro, không chấm điểm: chọn nhầm thì nghe lại cả hai từ rồi đi tiếp.
+  const EAR_TH_ROUNDS = 3, EAR_END_ROUNDS = 5;
+  let ear = null; // { rounds, i, run, locked }
+  const earActive = run => !!ear && ear.run === run && screens.ear.classList.contains('active');
+  function startEar() {
+    const pick = (group, n) => shuffle(EAR_PAIRS.filter(p => p.group === group)).slice(0, n);
+    const rounds = shuffle(pick('th', EAR_TH_ROUNDS).concat(pick('end', EAR_END_ROUNDS))).map(p => {
+      const options = shuffle([p.a, p.b]);
+      return { options, target: options[Math.random() < 0.5 ? 0 : 1] };
+    });
+    ear = { rounds, i: 0, run: ((ear && ear.run) || 0) + 1, locked: false };
+    ttsPrefetch(rounds.flatMap(r => r.options.map(o => o.en)));
+    document.getElementById('earWrap').hidden = false;
+    document.getElementById('earDoneWrap').hidden = true;
+    showScreen('ear');
+    if (isMuted) showToast('Bé bật âm thanh để chơi nhé 🔊', '👂');
+    earRender();
+  }
+  function earRender() {
+    const r = ear.rounds[ear.i], run = ear.run;
+    ear.locked = false;
+    document.getElementById('earProgressFill').style.width = (ear.i / ear.rounds.length) * 100 + '%';
+    const fb = document.getElementById('earFeedback');
+    fb.textContent = ''; fb.className = 'quiz-feedback';
+    const wrap = document.getElementById('earOptions');
+    wrap.innerHTML = '';
+    r.options.forEach(o => {
+      const b = document.createElement('button');
+      b.className = 'ear-opt';
+      b.dataset.en = o.en;
+      b.setAttribute('aria-label', o.en);
+      b.innerHTML = '<span class="ear-opt-emoji">' + o.emoji + '</span><span class="ear-opt-word" aria-hidden="true">' + o.en + '</span>';
+      b.addEventListener('click', () => earAnswer(o, b));
+      wrap.appendChild(b);
+    });
+    setTimeout(() => { if (earActive(run)) speak(r.target.en); }, 350);
+  }
+  function earAnswer(choice, btn) {
+    if (!ear || ear.locked) return;
+    ear.locked = true;
+    const r = ear.rounds[ear.i], run = ear.run, ok = choice === r.target;
+    const fb = document.getElementById('earFeedback');
+    const wrap = document.getElementById('earOptions');
+    // chữ dưới hình chỉ hiện sau khi bé đã chọn (trước đó chỉ dùng tai)
+    wrap.querySelectorAll('.ear-opt').forEach(b => {
+      b.disabled = true;
+      b.classList.add('is-shown');
+      if (b.dataset.en === r.target.en) b.classList.add('is-target');
+    });
+    if (ok) {
+      fb.textContent = 'Bé nghe giỏi quá! 🎉'; fb.className = 'quiz-feedback ok'; sfx('correct');
+    } else {
+      btn.classList.add('is-picked');
+      fb.textContent = 'Mình nghe lại cả hai nhé 👂'; fb.className = 'quiz-feedback';
+      const say = (o, delay) => setTimeout(() => {
+        if (!earActive(run)) return;
+        wrap.querySelectorAll('.ear-opt').forEach(b => b.classList.toggle('is-saying', b.dataset.en === o.en));
+        speak(o.en);
+      }, delay);
+      say(choice, 500);
+      say(r.target, 2100);
+    }
+    setTimeout(() => {
+      if (!earActive(run)) return;
+      ear.i++;
+      if (ear.i >= ear.rounds.length) finishEar(); else earRender();
+    }, ok ? 1600 : 4000);
+  }
+  function finishEar() {
+    document.getElementById('earProgressFill').style.width = '100%';
+    document.getElementById('earWrap').hidden = true;
+    document.getElementById('earDoneWrap').hidden = false;
+    bumpDailyMission('games');
+    saveProgress(progress);
+    celebrate();
+  }
+  document.getElementById('earStartBtn').addEventListener('click', startEar);
+  document.getElementById('earReplayBtn').addEventListener('click', () => { if (ear && ear.rounds[ear.i]) speak(ear.rounds[ear.i].target.en); });
+  document.getElementById('earAgainBtn').addEventListener('click', startEar);
+  document.getElementById('earOtherBtn').addEventListener('click', () => showScreen('games'));
+  document.getElementById('backFromEar').addEventListener('click', () => showScreen('games'));
+
   // ---------- MIXED-TOPIC REVIEW ----------
   // Ôn tập tổng hợp: gom từ vựng từ tất cả chủ đề bé đã học xong vào 1 bài quiz,
   // giúp chống quên thay vì chỉ ôn trong phạm vi 1 chủ đề.
@@ -7562,25 +7643,6 @@
   document.getElementById('quizParentReplayBtn').addEventListener('click', () => startQuizParent(currentTopic.id));
   document.getElementById('quizParentOtherTopicBtn').addEventListener('click', () => showScreen('games'));
 
-  // ---------- RƯƠNG MAY MẮN (thưởng ngẫu nhiên sau mỗi lượt học/ôn tập) ----------
-  // Phần thưởng "không đoán trước được" luôn hấp dẫn hơn phần thưởng cố định (hiệu ứng tâm lý
-  // dùng nhiều trong app cho trẻ em) — cộng thêm 1 khoản sao nhỏ, có xác suất trúng lớn hiếm gặp
-  // để tạo bất ngờ, nhưng trung bình không lớn để không phá vỡ nhịp mở khoá chủ đề theo sao.
-  const CHEST_REWARD_TABLE = [
-    { chance: 0.40, stars: 1 },
-    { chance: 0.30, stars: 2 },
-    { chance: 0.15, stars: 3 },
-    { chance: 0.10, stars: 5 },
-    { chance: 0.05, stars: 10 },
-  ];
-  function rollChestReward() {
-    let r = Math.random();
-    for (const tier of CHEST_REWARD_TABLE) {
-      if (r < tier.chance) return tier.stars;
-      r -= tier.chance;
-    }
-    return 1;
-  }
   // Sắp xếp nút ở màn Hoàn thành: nextTopic → nút "▶ Học tiếp: …" to nhất; replayFirst → "Học lại" thành nút
   // chính, đứng trước "Về trang chủ". Mọi màn hoàn thành khác (ôn tập, ngữ âm…) gọi resetChest() → về mặc định.
   function setDoneActions(nextTopic, replayFirst) {
@@ -7597,23 +7659,40 @@
   }
   function resetChest() {
     setDoneActions(null, false);
-    document.getElementById('chestBtn').hidden = false;
-    document.getElementById('chestBtn').disabled = false;
-    document.getElementById('chestReward').hidden = true;
+    hideDoneTask();
   }
-  document.getElementById('chestBtn').addEventListener('click', () => {
-    const btn = document.getElementById('chestBtn');
-    const rewardEl = document.getElementById('chestReward');
-    btn.disabled = true;
-    const bonus = rollChestReward();
-    addStars(bonus);
-    saveProgress(progress);
-    renderTotalStars();
-    btn.hidden = true;
-    rewardEl.hidden = false;
-    rewardEl.textContent = bonus >= 10 ? '🎉 Trúng lớn! +' + bonus + ' sao!' : '✨ +' + bonus + ' sao may mắn!';
-    if (bonus >= 5) launchConfetti();
+
+  // "Việc nhỏ ngoài đời" + "Tắt máy" ở màn Xong của chủ đề từ vựng (data/real_tasks.js). Không thưởng sao thêm:
+  // bé làm xong chỉ nhận một lời khen; "Tắt máy" đổi sang màn chào tạm biệt, app dừng gợi ý học tiếp.
+  function hideDoneTask() {
+    const t = document.getElementById('doneTask'), b = document.getElementById('doneBye');
+    if (t) t.hidden = true;
+    if (b) b.hidden = true;
+    document.getElementById('screen-done').classList.remove('is-resting');
+  }
+  function showDoneTask(topicId) {
+    const task = typeof REAL_TASK !== 'undefined' ? REAL_TASK[topicId] : null;
+    if (IS_ZH || !task) return;
+    document.getElementById('doneTaskEmoji').textContent = task.e;
+    document.getElementById('doneTaskText').textContent = task.t;
+    const ok = document.getElementById('doneTaskOk'), doneBtn = document.getElementById('doneTaskDoneBtn');
+    ok.hidden = true;
+    doneBtn.hidden = false;
+    document.getElementById('doneTask').hidden = false;
+    doneBtn.onclick = () => {
+      doneBtn.hidden = true;
+      ok.textContent = 'Bé giỏi quá! 🎉';
+      ok.hidden = false;
+      speakVi('Bé giỏi quá!');
+    };
+  }
+  document.getElementById('doneRestBtn').addEventListener('click', () => {
+    document.getElementById('screen-done').classList.add('is-resting');
+    document.getElementById('doneBye').hidden = false;
+    speakVi('Hẹn gặp bé ngày mai nhé!');
+    document.getElementById('doneByeBackBtn').focus();
   });
+  document.getElementById('doneByeBackBtn').addEventListener('click', () => { hideDoneTask(); document.getElementById('backHomeBtn').click(); });
 
   // ---------- DONE ----------
   // Ngưỡng "đạt" của 1 chủ đề (progress.topicPassed — nút "Học tiếp" gợi ý chủ đề đầu tiên chưa đạt). Dùng số câu đúng tối thiểu
@@ -7675,6 +7754,7 @@
     renderTotalStars();
     celebrate(isPerfect, oldLifetimeStars, isNewTopic && PUZZLE_TOPICS.includes(currentTopic) ? currentTopic : null, !passed);
     resetChest();
+    showDoneTask(currentTopic.id);
     // Nút chính cho bé: đạt → "▶ Học tiếp: chủ đề sau"; chưa đạt → "🔁 Học lại" lên đầu, to nhất.
     const next = !isAbcTopic && passed ? nextKidLesson() : null;
     setDoneActions(next && next.topic !== currentTopic ? next.topic : null, !passed);
