@@ -5353,7 +5353,7 @@
   }
   function lmStart(indices, retryOnly) {
     lmSpeakAbort();
-    lm = { steps: lmBuildSteps(indices, retryOnly), i: 0, run: ((lm && lm.run) || 0) + 1, locked: false, wrong: new Set(), retryAdded: !!retryOnly, retryOnly: !!retryOnly };
+    lm = { steps: lmBuildSteps(indices, retryOnly), i: 0, run: ((lm && lm.run) || 0) + 1, locked: false, wrong: new Set(), retryAdded: !!retryOnly, retryOnly: !!retryOnly, badRun: 0, goodRun: 0 };
     lmRender();
   }
   function lmNext() {
@@ -5369,9 +5369,9 @@
     return run;
   }
   const lmPrompt = () => document.querySelector('#screen-quiz .quiz-prompt');
-  function lmOptions(word, kind) {
+  function lmOptions(word, kind, easy) {
     const pool = currentTopic.words.filter(x => x !== word);
-    const n = Math.min(isAdvancedVocabWord(word) ? 4 : 3, pool.length);
+    const n = Math.min(easy ? 2 : isAdvancedVocabWord(word) ? 4 : 3, pool.length); // câu "dễ lại": chỉ 3 lựa chọn
     if (kind === 'wordVi') {
       const seen = new Set([word.vi]), wrong = [];
       shuffle(pool).forEach(x => { if (wrong.length < n && !seen.has(x.vi)) { seen.add(x.vi); wrong.push(x); } });
@@ -5429,7 +5429,7 @@
     if (st.kind !== 'spell') {
       const textual = st.kind === 'picWord' || st.kind === 'hearWord' || st.kind === 'viWord' || st.kind === 'wordVi' || st.kind === 'fillGap';
       wrap.classList.toggle('is-text', textual);
-      lmOptions(w, st.kind === 'fillGap' ? 'picWord' : st.kind).forEach(opt => {
+      lmOptions(w, st.kind === 'fillGap' ? 'picWord' : st.kind, st.easy).forEach(opt => {
         const b = document.createElement('button');
         b.className = 'quiz-opt' + (textual ? ' text-opt' : '');
         if (st.kind === 'wordVi') { b.textContent = opt.vi; b.classList.add('vi-opt'); }
@@ -5440,6 +5440,23 @@
         b.addEventListener('click', () => lmAnswer(opt.en === w.en, b));
         wrap.appendChild(b);
       });
+    }
+  }
+  // Tự điều chỉnh độ khó NGAY TRONG bài (bé không thấy gì, không thông báo): sai liền 2 câu → 2 câu kế tiếp hạ về dạng
+  // dễ nhất (nghe + chữ → chọn hình) và chỉ còn 3 lựa chọn; đúng liền 4 câu → câu kế tiếp (nếu đang là dạng dễ) khó hơn
+  // một bậc. Chỉ đổi DẠNG câu của các câu chưa tới — mỗi từ vẫn được hỏi đúng số lần cũ, sao/ôn tập tính như trước.
+  function lmAdapt(good, st) {
+    if (st.retry || st.kind === 'speak') return;
+    lm.badRun = good ? 0 : lm.badRun + 1;
+    lm.goodRun = good ? lm.goodRun + 1 : 0;
+    const upcoming = lm.steps.slice(lm.i + 1).filter(x => !x.retry && x.kind !== 'speak');
+    if (lm.badRun >= 2) {
+      upcoming.slice(0, 2).forEach(x => { x.kind = 'hearPic'; x.easy = true; });
+      lm.badRun = 0;
+    } else if (lm.goodRun >= 4 && upcoming.length) {
+      const nx = upcoming[0], w = currentTopic.words[nx.wi];
+      if (nx.kind === 'hearPic' && !nx.easy) nx.kind = isAdvancedVocabWord(w) ? lmKindFor(w, 3 + lm.i, false) : 'hearOnly';
+      lm.goodRun = 0;
     }
   }
   function lmAnswer(ok, btn, silent) {
@@ -5469,6 +5486,7 @@
       if (!st.retry) lm.wrong.add(st.wi);
     }
     if (st.retry && ok) lm.wrong.delete(st.wi);
+    lmAdapt(ok && !silent, st);
     const sentence = LM_SENT_KINDS.includes(st.kind);
     if (st.kind === 'fillGap') { const we = document.getElementById('quizWord'); we.textContent = w.example; we.classList.add('is-filled'); }
     if (!silent) setTimeout(() => speak(sentence ? w.example : w.en), 350);
