@@ -5495,7 +5495,7 @@
 
   // Câu xếp câu (ngân hàng từ): bấm các từ ở dưới để xếp thành câu tiếng Anh, bấm "Kiểm tra" mới chấm (dạng xếp câu cần
   // nghĩ nên có nút này; các câu chọn đáp án vẫn chạm là có kết quả ngay). Lớp Lá và dạng nghe có thêm 2 từ thừa.
-  let lmSentTiles = [], lmSentPicked = [];
+  let lmSentTiles = [], lmSentPicked = [], lmSentTries = 0, lmSentMistake = false; // Tries: số lần bấm Kiểm tra mà sai ở câu này
   function lmSentStart(st, w) {
     const toks = w.example.split(/\s+/);
     const strip = t => t.replace(/[.!?,]/g, '').toLowerCase();
@@ -5509,7 +5509,7 @@
     const all = toks.concat(extra).map((t, id) => ({ t, id }));
     let sh, g = 0;
     do { sh = shuffle(all); } while (toks.length > 1 && sh.slice(0, toks.length).every((x, i) => x.id === i) && g++ < 20);
-    lmSentTiles = sh; lmSentPicked = [];
+    lmSentTiles = sh; lmSentPicked = []; lmSentTries = 0; lmSentMistake = false;
     document.getElementById('lmSentReveal').hidden = true;
     document.getElementById('lmSentAns').className = 'lm-sent-answer';
     lmSentDraw();
@@ -5519,11 +5519,12 @@
     ans.innerHTML = ''; bank.innerHTML = '';
     lmSentPicked.forEach((tile, i) => {
       const b = document.createElement('button');
-      b.className = 'lm-tile is-picked'; b.textContent = tile.t;
-      b.addEventListener('click', () => { if (lm.locked) return; lmSentPicked.splice(i, 1); lmSentDraw(); });
+      b.className = 'lm-tile is-picked' + (tile.hint ? ' is-hint' : ''); b.textContent = tile.t;
+      if (tile.hint) b.disabled = true;
+      b.addEventListener('click', () => { if (lm.locked || tile.hint) return; lmSentPicked.splice(i, 1); lmSentDraw(); });
       ans.appendChild(b);
     });
-    if (!lmSentPicked.length) { const p = document.createElement('span'); p.className = 'lm-sent-hint'; p.textContent = 'Chạm các từ bên dưới theo đúng thứ tự'; ans.appendChild(p); }
+    if (!lmSentPicked.some(t => !t.hint)) { const p = document.createElement('span'); p.className = 'lm-sent-hint'; p.textContent = 'Chạm các từ bên dưới theo đúng thứ tự'; ans.appendChild(p); }
     lmSentTiles.forEach(tile => {
       if (lmSentPicked.includes(tile)) return;
       const b = document.createElement('button');
@@ -5531,28 +5532,52 @@
       b.addEventListener('click', () => { if (lm.locked) return; lmSentPicked.push(tile); lmSentDraw(); });
       bank.appendChild(b);
     });
-    document.getElementById('lmCheck').disabled = lm.locked || !lmSentPicked.length;
+    document.getElementById('lmCheck').disabled = lm.locked || !lmSentPicked.some(t => !t.hint);
   }
+  // Sai thì được xếp lại (không lộ đáp án): sai 3 lần → máy điền sẵn 2 từ đầu của câu (khóa lại); sai tới lần 5 thì thêm 1 từ
+  // (tối đa 3 từ); còn lại bé tự xếp. Câu vẫn tính "làm chưa đúng" (từ được hỏi lại 1 lần ở cuối bài) nhưng bé không bị kẹt.
   document.getElementById('lmCheck').addEventListener('click', () => {
-    if (!lm || lm.locked || !lmSentPicked.length) return;
+    if (!lm || lm.locked || !lmSentPicked.some(t => !t.hint)) return;
     const st = lm.steps[lm.i], w = currentTopic.words[st.wi];
     const ok = lmSentPicked.map(t => t.t).join(' ') === w.example;
+    const ans = document.getElementById('lmSentAns');
     document.getElementById('lmCheck').disabled = true;
-    document.getElementById('lmSentAns').classList.add(ok ? 'is-correct' : 'is-wrong');
-    const rev = document.getElementById('lmSentReveal');
-    rev.textContent = w.example; rev.hidden = ok;
-    lmAnswer(ok, null);
+    if (ok) {
+      ans.classList.add('is-correct');
+      lmAnswer(!lmSentMistake, null, true);
+      speak(w.example);
+      return;
+    }
+    lmSentMistake = true; lmSentTries++;
+    ans.classList.add('is-wrong'); sfx('wrong');
+    lm.locked = true;
+    const run = lm.run;
+    setTimeout(() => {
+      if (!lm || lm.run !== run) return;
+      lmSentPicked = lmSentPicked.filter(t => t.hint);
+      if (lmSentTries >= 3) {
+        const want = Math.min(w.example.split(/\s+/).length - 1, lmSentTries >= 5 ? 3 : 2);
+        for (let i = lmSentPicked.length; i < want; i++) {
+          const t = lmSentTiles.find(x => x.id === i);
+          if (t && !lmSentPicked.includes(t)) { t.hint = true; lmSentPicked.push(t); }
+        }
+        const fb = document.getElementById('quizFeedback');
+        fb.textContent = 'Mình điền giúp bé vài từ nhé 💡'; fb.className = 'quiz-feedback';
+      }
+      ans.classList.remove('is-wrong');
+      lm.locked = false; lmSentDraw();
+    }, 900);
   });
 
   // Câu xếp chữ cái: bấm chữ trong ô dưới để điền vào các ô trên; điền đủ mà sai thì rung + xếp lại (đã tính là sai).
-  let lmTiles = [], lmSlots = [], lmMistake = false;
+  let lmTiles = [], lmSlots = [], lmMistake = false, lmTries = 0; // lmTries: số lần điền đủ mà sai ở câu này
   function lmSpellStart(st, w) {
     const letters = w.en.toUpperCase().split('');
     let sh, g = 0;
     do { sh = shuffle(letters); } while (letters.length > 1 && sh.join('') === letters.join('') && g++ < 20);
     lmTiles = sh.map((ch, id) => ({ ch, id, used: false }));
     lmSlots = new Array(letters.length).fill(null);
-    lmMistake = false;
+    lmMistake = false; lmTries = 0;
     document.querySelector('#screen-quiz .quiz-prompt').textContent = (st.retry ? '🔁 Làm lại · ' : '') + 'Xếp thành từ: ' + w.vi;
     lmSpellDraw();
   }
@@ -5562,9 +5587,9 @@
     lmSlots.forEach((id, i) => {
       const t = id !== null ? lmTiles.find(x => x.id === id) : null;
       const s = document.createElement('button');
-      s.className = 'spelling-slot' + (t ? ' is-filled' : '');
-      s.textContent = t ? t.ch : ''; s.disabled = !t;
-      s.addEventListener('click', () => { if (lm.locked || id === null) return; lmTiles.find(x => x.id === id).used = false; lmSlots[i] = null; lmSpellDraw(); });
+      s.className = 'spelling-slot' + (t ? ' is-filled' : '') + (t && t.hint ? ' is-hint' : '');
+      s.textContent = t ? t.ch : ''; s.disabled = !t || !!t.hint;
+      s.addEventListener('click', () => { if (lm.locked || id === null || lmTiles.find(x => x.id === id).hint) return; lmTiles.find(x => x.id === id).used = false; lmSlots[i] = null; lmSpellDraw(); });
       slots.appendChild(s);
     });
     lmTiles.forEach(t => {
@@ -5580,6 +5605,23 @@
       bank.appendChild(b);
     });
   }
+  // Bé điền đủ mà sai 3 lần → máy điền sẵn 2 chữ đầu (đúng, khóa lại); sai tiếp tới lần 5 thì thêm 1 chữ (tối đa 3 chữ), còn lại
+  // bé tự xếp. Từ ngắn thì luôn chừa ít nhất 1 chữ cho bé. Câu này vẫn tính là "làm chưa đúng" (đã có lmMistake) nên từ sẽ được
+  // hỏi lại 1 lần ở cuối bài, nhưng bé không bị kẹt.
+  function lmSpellHint(w) {
+    if (lmTries < 3) return;
+    const letters = w.en.toUpperCase().split('');
+    const want = Math.min(letters.length - 1, lmTries >= 5 ? 3 : 2);
+    let given = lmSlots.filter(id => id !== null).length;
+    for (let i = 0; i < want; i++) {
+      if (lmSlots[i] !== null) continue;
+      const t = lmTiles.find(x => !x.used && x.ch === letters[i]);
+      if (!t) continue;
+      t.used = true; t.hint = true; lmSlots[i] = t.id; given++;
+    }
+    const fb = document.getElementById('quizFeedback');
+    fb.textContent = 'Mình điền giúp bé vài chữ nhé 💡'; fb.className = 'quiz-feedback';
+  }
   function lmSpellCheck() {
     const st = lm.steps[lm.i], w = currentTopic.words[st.wi];
     const got = lmSlots.map(id => lmTiles.find(x => x.id === id).ch).join('');
@@ -5589,13 +5631,16 @@
       lmAnswer(!lmMistake, null, true);
       speak(w.en);
     } else {
-      lmMistake = true;
+      lmMistake = true; lmTries++;
       slotEls.forEach(b => b.classList.add('is-wrong')); sfx('wrong');
       lm.locked = true;
       const run = lm.run;
       setTimeout(() => {
         if (!lm || lm.run !== run) return;
-        lmTiles.forEach(t => { t.used = false; }); lmSlots.fill(null); lm.locked = false; lmSpellDraw();
+        lmTiles.forEach(t => { if (!t.hint) t.used = false; });
+        lmSlots.forEach((id, i) => { if (id === null || !lmTiles.find(x => x.id === id).hint) lmSlots[i] = null; });
+        lmSpellHint(w);
+        lm.locked = false; lmSpellDraw();
       }, 700);
     }
   }

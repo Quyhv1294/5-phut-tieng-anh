@@ -3646,3 +3646,5 @@
 .done-bye h2 { margin: 10px 0 6px; }
 .done-bye p { margin: 0 0 16px; }
 #screen-done.is-resting .done-wrap > *:not(.done-bye) { display: none; }
+.spelling-slot.is-hint { background: color-mix(in srgb, var(--gold, #f5b84b) 35%, var(--surface, #fff)); border-style: dashed; opacity: 1; color: inherit; }
+.lm-tile.is-hint { background: color-mix(in srgb, var(--gold, #f5b84b) 35%, var(--surface, #fff)); border-style: dashed; opacity: 1; color: inherit; }
